@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Видеособеседование 1 на 1</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Видеособеседование 1 на 1</h1>
+    <div id="status" class="status">Не подключено</div>
+  </header>
+
+  <main>
+    <div class="videos">
+      <div class="video-box remote">
+        <video id="remoteVideo" autoplay playsinline></video>
+        <span class="label">Собеседник</span>
+        <div id="remotePlaceholder" class="placeholder">Ожидание собеседника…</div>
+      </div>
+      <div class="video-box local">
+        <video id="localVideo" autoplay playsinline muted></video>
+        <span class="label">Вы</span>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button id="startBtn" class="primary">Начать звонок</button>
+      <button id="micBtn" disabled>Выключить микрофон</button>
+      <button id="camBtn" disabled>Выключить камеру</button>
+      <button id="hangupBtn" class="danger" disabled>Завершить</button>
+    </div>
+
+    <details class="log-box">
+      <summary>Журнал</summary>
+      <pre id="log"></pre>
+    </details>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
