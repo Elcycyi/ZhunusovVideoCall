@@ -1,7 +1,7 @@
 {
   "name": "zhunusov-video-call",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "main": "dist-electron/main.cjs",
   "description": "Zhunusov Video Call - WebRTC video call 1 on 1",

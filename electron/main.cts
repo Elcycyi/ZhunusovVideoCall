@@ -7,7 +7,10 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1000,
     height: 800,
-    title: 'Zhunusov Video Call',
+    title: 'ZhunusovCall',
+    backgroundColor: '#0f1117',
+    autoHideMenuBar: true,
+    icon: path.join(__dirname, '../dist/icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
