@@ -1,6 +1,17 @@
-import { contextBridge } from 'electron'
+import { contextBridge, ipcRenderer } from 'electron'
 
-// Для звонка доступ к Node не нужен — WebRTC и WebSocket работают в окне как в браузере.
-contextBridge.exposeInMainWorld('electronAPI', {
-  platform: process.platform,
-})
+export interface ElectronAPI {
+  startRecording: () => Promise<string | null>
+  writeChunk: (chunk: ArrayBuffer) => Promise<void>
+  stopRecording: () => Promise<string | null>
+  showRecording: (file: string) => Promise<void>
+}
+
+const electronAPI: ElectronAPI = {
+  startRecording: () => ipcRenderer.invoke('start-recording'),
+  writeChunk: (chunk) => ipcRenderer.invoke('write-chunk', chunk),
+  stopRecording: () => ipcRenderer.invoke('stop-recording'),
+  showRecording: (file) => ipcRenderer.invoke('show-recording', file),
+}
+
+contextBridge.exposeInMainWorld('electronAPI', electronAPI)

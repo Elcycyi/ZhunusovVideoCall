@@ -133,3 +133,61 @@ body {
   font-size: 20px;
 }
 .round.off { background: var(--red); }
+
+/* ---------- запись ---------- */
+.topbar { gap: 12px; }
+.topbar .logo { margin-right: auto; }
+
+.rec-badge {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, .15);
+  color: #fca5a5;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .5px;
+  font-variant-numeric: tabular-nums;
+}
+.rec-dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--red);
+  animation: blink 1s infinite;
+}
+@keyframes blink { 50% { opacity: .2; } }
+
+.btn-rec {
+  display: flex; align-items: center; gap: 8px;
+  padding: 14px 22px;
+  background: #262b38;
+}
+.rec-icon {
+  width: 12px; height: 12px; border-radius: 50%;
+  background: var(--red);
+}
+.btn-rec.active { background: #3a1d22; color: #fca5a5; }
+.btn-rec.active .rec-icon { border-radius: 2px; animation: blink 1s infinite; }
+
+.saved {
+  position: fixed;
+  left: 50%; bottom: 90px;
+  transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px;
+  max-width: calc(100% - 32px);
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+  font-size: 13px;
+  color: var(--muted);
+}
+.saved b { color: var(--text); font-weight: 600; word-break: break-all; }
+.saved button {
+  border: none; cursor: pointer;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #262b38;
+  color: var(--text);
+  white-space: nowrap;
+}

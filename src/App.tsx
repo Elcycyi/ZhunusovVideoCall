@@ -20,6 +20,9 @@ function App() {
   const [camOn, setCamOn] = useState(true)
   const [hasRemote, setHasRemote] = useState(false)
   const [seconds, setSeconds] = useState(0)
+  const [recording, setRecording] = useState(false)
+  const [recSeconds, setRecSeconds] = useState(0)
+  const [savedFile, setSavedFile] = useState<string | null>(null)
 
   const localVideoRef = useRef<HTMLVideoElement | null>(null)
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null)
@@ -27,6 +30,28 @@ function App() {
   const localStreamRef = useRef<MediaStream | null>(null)
   const wsRef = useRef<WebSocket | null>(null)
   const pcRef = useRef<RTCPeerConnection | null>(null)
+
+  // запись звонка
+  const recorderRef = useRef<MediaRecorder | null>(null)
+  const drawTimerRef = useRef<number | null>(null)
+  const audioCtxRef = useRef<AudioContext | null>(null)
+  const chunksRef = useRef<Blob[]>([])
+  const writeQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const camOnRef = useRef(true)
+
+  useEffect(() => {
+    camOnRef.current = camOn
+  }, [camOn])
+
+  // таймер записи
+  useEffect(() => {
+    if (!recording) {
+      setRecSeconds(0)
+      return
+    }
+    const id = setInterval(() => setRecSeconds((s) => s + 1), 1000)
+    return () => clearInterval(id)
+  }, [recording])
 
   // таймер звонка
   useEffect(() => {
@@ -137,7 +162,126 @@ function App() {
     }
   }
 
+  // рисуем видео в прямоугольник с обрезкой краёв (как object-fit: cover)
+  const drawCover = (
+    ctx: CanvasRenderingContext2D,
+    video: HTMLVideoElement,
+    x: number, y: number, w: number, h: number,
+    mirror = false,
+  ) => {
+    const vw = video.videoWidth
+    const vh = video.videoHeight
+    const scale = Math.max(w / vw, h / vh)
+    const sw = w / scale
+    const sh = h / scale
+    ctx.save()
+    if (mirror) {
+      ctx.translate(x + w, y)
+      ctx.scale(-1, 1)
+      x = 0
+      y = 0
+    }
+    ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, x, y, w, h)
+    ctx.restore()
+  }
+
+  const startRecording = async () => {
+    const api = window.electronAPI
+    setSavedFile(null)
+
+    // в Electron сначала выбираем, куда сохранить файл
+    if (api) {
+      const file = await api.startRecording()
+      if (!file) return
+    }
+
+    // видео: собеседник на весь кадр, своя камера в углу
+    const W = 1280
+    const H = 720
+    const canvas = document.createElement('canvas')
+    canvas.width = W
+    canvas.height = H
+    const ctx = canvas.getContext('2d')!
+    drawTimerRef.current = window.setInterval(() => {
+      ctx.fillStyle = '#000'
+      ctx.fillRect(0, 0, W, H)
+      const remote = remoteVideoRef.current
+      const local = localVideoRef.current
+      if (remote && remote.videoWidth) drawCover(ctx, remote, 0, 0, W, H)
+      if (local && local.videoWidth && camOnRef.current) {
+        ctx.fillStyle = '#262b38'
+        ctx.fillRect(W - 336, H - 256, 320, 240)
+        drawCover(ctx, local, W - 334, H - 254, 316, 236, true)
+      }
+    }, 1000 / 30)
+
+    // звук: свой микрофон + собеседник
+    const audioCtx = new AudioContext()
+    audioCtxRef.current = audioCtx
+    const dest = audioCtx.createMediaStreamDestination()
+    const sources = [localStreamRef.current, remoteVideoRef.current?.srcObject as MediaStream | null]
+    for (const s of sources) {
+      if (s && s.getAudioTracks().length > 0) {
+        audioCtx.createMediaStreamSource(s).connect(dest)
+      }
+    }
+
+    const out = new MediaStream([
+      ...canvas.captureStream(30).getVideoTracks(),
+      ...dest.stream.getAudioTracks(),
+    ])
+    const recorder = new MediaRecorder(out, { mimeType: 'video/webm;codecs=vp8,opus' })
+    recorderRef.current = recorder
+    chunksRef.current = []
+    writeQueueRef.current = Promise.resolve()
+
+    recorder.ondataavailable = (e) => {
+      if (e.data.size === 0) return
+      if (api) {
+        // куски пишем в файл строго по очереди
+        writeQueueRef.current = writeQueueRef.current.then(async () =>
+          api.writeChunk(await e.data.arrayBuffer()),
+        )
+      } else {
+        chunksRef.current.push(e.data)
+      }
+    }
+
+    recorder.onstop = async () => {
+      if (drawTimerRef.current) clearInterval(drawTimerRef.current)
+      drawTimerRef.current = null
+      audioCtx.close()
+      audioCtxRef.current = null
+      out.getTracks().forEach((t) => t.stop())
+
+      if (api) {
+        await writeQueueRef.current
+        setSavedFile(await api.stopRecording())
+      } else {
+        // в браузере — просто скачиваем файл
+        const blob = new Blob(chunksRef.current, { type: 'video/webm' })
+        const a = document.createElement('a')
+        a.href = URL.createObjectURL(blob)
+        a.download = `recording-${Date.now()}.webm`
+        a.click()
+        setSavedFile(a.download)
+      }
+    }
+
+    recorder.start(1000) // кусок раз в секунду
+    setRecording(true)
+  }
+
+  const stopRecording = () => {
+    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+      recorderRef.current.stop()
+    }
+    recorderRef.current = null
+    setRecording(false)
+  }
+
   const leaveCall = () => {
+    stopRecording()
     pcRef.current?.close()
     pcRef.current = null
     wsRef.current?.close()
@@ -168,7 +312,8 @@ function App() {
     return () => leaveCall()
   }, [])
 
-  const time = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
+  const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+  const time = fmt(seconds)
 
   return (
     <div className="app">
@@ -177,6 +322,12 @@ function App() {
           <span className="logo-mark">Z</span>
           <span>Zhunusov<b>Call</b></span>
         </div>
+        {recording && (
+          <div className="rec-badge">
+            <span className="rec-dot" />
+            REC {fmt(recSeconds)}
+          </div>
+        )}
         <div className={`status status-${status}`}>
           <span className="dot" />
           {STATUS_TEXT[status]}
@@ -212,12 +363,30 @@ function App() {
             <button className={`btn round ${camOn ? '' : 'off'}`} onClick={toggleCam} title="Камера">
               {camOn ? '📷' : '🚫'}
             </button>
+            <button
+              className={`btn btn-rec ${recording ? 'active' : ''}`}
+              onClick={recording ? stopRecording : startRecording}
+              title="Запись звонка"
+            >
+              <span className="rec-icon" />
+              {recording ? 'Остановить запись' : 'Запись'}
+            </button>
             <button className="btn btn-end" onClick={leaveCall}>
               Завершить
             </button>
           </>
         )}
       </footer>
+
+      {savedFile && (
+        <div className="saved">
+          Запись сохранена: <b>{savedFile}</b>
+          {window.electronAPI && (
+            <button onClick={() => window.electronAPI!.showRecording(savedFile)}>Показать в папке</button>
+          )}
+          <button onClick={() => setSavedFile(null)}>✕</button>
+        </div>
+      )}
     </div>
   )
 }
