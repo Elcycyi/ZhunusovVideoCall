@@ -1,10 +1,13 @@
-# WebRTC Video Call 1 на 1
+# ZhunusovVideoCall
 
-React + Vite + TypeScript. Signaling: `wss://inai-col3.fishrungames.com/signaling/`
+Desktop-приложение для видеозвонков 1 на 1 (WebRTC), упакованное в Electron.
+Автор: Aazam Zhunusov
 
+Установщик (NSIS) — в разделе Releases.
+
+## Сборка
 ```
 npm install
-npm run dev
+npm run electron:dev     # запуск в режиме разработки
+npm run electron:build   # установщик в папке release/
 ```
-
-Деплой на GitHub Pages — через GitHub Actions (`.github/workflows/main.yml`).
